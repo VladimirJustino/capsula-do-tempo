@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cápsula do Tempo Digital</title>
+<style>
+  :root {
+    --fundo: #e9eef3; --painel: #fff; --texto: #17263a; --suave: #556579;
+    --linha: #c5d0dc; --acao: #1f5f8b; --lacre: #f2b134;
+    --erro: #a52a2a; --ok: #1d6b45; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --fundo: #101923; --painel: #1a2634; --texto: #e8eef5; --suave: #a7b6c8;
+      --linha: #39495c; --acao: #3279ad; --erro: #ff9c9c; --ok: #84d9ab; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 32px 16px; background: var(--fundo); color: var(--texto);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 580px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 24px; }
+  .selo { width: 72px; height: 36px; margin: 0 auto 8px; border-radius: 36px;
+          background: linear-gradient(90deg, var(--acao) 50%, var(--lacre) 50%); }
+  h1 { margin: 0; font-size: 1.8rem; line-height: 1.2; }
+  h2 { font-size: 1.1rem; margin: 32px 0 8px; }
+  p { margin: 8px 0; }
+  .suave { color: var(--suave); font-size: .9rem; }
+  nav { display: flex; gap: 4px; }
+  nav button { flex: 1; background: transparent; color: var(--suave); border-radius: 10px 10px 0 0; }
+  nav button[aria-selected="true"] { background: var(--painel); color: var(--texto); }
+  .painel { background: var(--painel); padding: 24px; border-radius: 0 0 12px 12px; }
+  label { display: block; font-weight: 600; margin: 16px 0 4px; }
+  label:first-child { margin-top: 0; }
+  input { width: 100%; padding: 11px; font: inherit; color: inherit; background: transparent;
+          border: 1px solid var(--linha); border-radius: 8px; }
+  button, .botao { font: inherit; font-weight: 600; padding: 11px 16px; border: 0; border-radius: 8px;
+          background: var(--acao); color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:disabled { opacity: .6; cursor: wait; }
+  button.principal { width: 100%; margin-top: 20px; }
+  button.secundario { background: transparent; color: var(--texto); border: 1px solid var(--linha); padding: 6px 12px; }
+  :focus-visible { outline: 3px solid var(--lacre); outline-offset: 2px; }
+  .aviso { margin-top: 16px; padding: 14px; border: 2px solid var(--linha); border-radius: 8px; overflow-wrap: anywhere; }
+  .aviso.erro { border-color: var(--erro); color: var(--erro); }
+  .aviso.ok { border-color: var(--ok); }
+  .aviso.trancada { border-color: var(--lacre); }
+  .aviso img, .aviso video, .aviso iframe { display: block; max-width: 100%; margin-bottom: 12px; }
+  .aviso iframe { width: 100%; height: 420px; border: 0; }
+  code { display: block; margin: 6px 0 10px; font-size: 1rem; user-select: all; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { background: var(--painel); padding: 14px; border-radius: 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="selo" aria-hidden="true"></div>
+    <h1>Cápsula do Tempo Digital</h1>
+    <p class="suave">Guarde um arquivo hoje e abra só na data escolhida.</p>
+  </header>
+
+  <nav role="tablist">
+    <button type="button" role="tab" id="aba-criar" aria-controls="painel-criar" aria-selected="true">Criar Cápsula</button>
+    <button type="button" role="tab" id="aba-abrir" aria-controls="painel-abrir" aria-selected="false">Consultar / Abrir Cápsula</button>
+  </nav>
+
+  <section class="painel" id="painel-criar" role="tabpanel" aria-labelledby="aba-criar">
+    <form id="form-criar">
+      <label for="arquivo">Arquivo (imagem, vídeo, PDF ou documento)</label>
+      <input type="file" id="arquivo" required
+             accept="image/*,video/*,.pdf,.doc,.docx,.odt,.txt,.rtf,.xls,.xlsx,.ods,.ppt,.pptx,.odp">
+      <p class="suave" id="info-arquivo">Nenhum arquivo selecionado.</p>
+
+      <label for="data">Data de abertura</label>
+      <input type="date" id="data" required>
+
+      <button class="principal" id="btn-criar">Trancar na Cápsula</button>
+    </form>
+    <div id="resultado-criar" aria-live="polite" hidden></div>
+  </section>
+
+  <section class="painel" id="painel-abrir" role="tabpanel" aria-labelledby="aba-abrir" hidden>
+    <form id="form-abrir">
+      <label for="id-capsula">ID da cápsula</label>
+      <input type="text" id="id-capsula" required autocomplete="off" spellcheck="false" placeholder="Digite ou cole o ID">
+      <button class="principal" id="btn-abrir">Consultar e abrir</button>
+    </form>
+    <div id="resultado-abrir" aria-live="polite" hidden></div>
+  </section>
+
+  <h2>Cápsulas registradas neste navegador</h2>
+  <ul id="historico"></ul>
+</main>
+
+<script>
+  // Altere para o endereço do seu servidor (sem barra no final)
+  const API_BASE_URL = 'http://localhost:3000';
+  const CHAVE = 'capsulas-do-tempo';
+
+  const $ = (id) => document.getElementById(id);
+  let urlArquivo = null;
+  let memoria = []; // usada se o localStorage estiver bloqueado
+
+  function criar(tag, props = {}, ...filhos) {
+    const el = Object.assign(document.createElement(tag), props);
+    el.append(...filhos);
+    return el;
+  }
+
+  function avisar(alvo, tipo, ...conteudo) {
+    alvo.className = `aviso ${tipo}`;
+    alvo.replaceChildren(...conteudo);
+    alvo.hidden = false;
+  }
+
+  /* Abas */
+  function mostrarAba(nome) {
+    for (const n of ['criar', 'abrir']) {
+      $(`painel-${n}`).hidden = n !== nome;
+      $(`aba-${n}`).setAttribute('aria-selected', n === nome);
+    }
+  }
+  $('aba-criar').onclick = () => mostrarAba('criar');
+  $('aba-abrir').onclick = () => mostrarAba('abrir');
+
+  /* Datas e tamanhos */
+  const doisDigitos = (n) => String(n).padStart(2, '0');
+
+  function amanha() {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${doisDigitos(d.getMonth() + 1)}-${doisDigitos(d.getDate())}`;
+  }
+
+  // Converte AAAA-MM-DD em DD/MM/AAAA sem sofrer com fuso horário
+  const formatarData = (iso) => iso.split('-').reverse().join('/');
+
+  function formatarTamanho(bytes) {
+    const unidades = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (bytes >= 1024 && i < unidades.length - 1) { bytes /= 1024; i++; }
+    return `${bytes.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${unidades[i]}`;
+  }
+
+  $('data').min = amanha();
+
+  $('arquivo').onchange = () => {
+    const f = $('arquivo').files[0];
+    $('info-arquivo').textContent = f
+      ? `${f.name} (${formatarTamanho(f.size)})`
+      : 'Nenhum arquivo selecionado.';
+  };
+
+  /* Histórico local */
+  function lerHistorico() {
+    try {
+      const lista = JSON.parse(localStorage.getItem(CHAVE)) ?? memoria;
+      return Array.isArray(lista) ? lista : [];
+    } catch { return memoria; }
+  }
+
+  function salvarHistorico(lista) {
+    memoria = lista;
+    try { localStorage.setItem(CHAVE, JSON.stringify(lista)); return true; }
+    catch { return false; }
+  }
+
+  function desenharHistorico() {
+    const lista = lerHistorico();
+    if (!lista.length) {
+      $('historico').replaceChildren(criar('li', { className: 'suave' }, 'Nenhuma cápsula ainda. As que você criar aparecem aqui.'));
+      return;
+    }
+    $('historico').replaceChildren(...lista.map((c) => {
+      const usar = criar('button', { type: 'button', className: 'secundario' }, 'Usar este ID');
+      usar.onclick = () => {
+        $('id-capsula').value = c.id;
+        $('resultado-abrir').hidden = true;
+        mostrarAba('abrir');
+        $('id-capsula').focus();
+      };
+      const remover = criar('button', { type: 'button', className: 'secundario' }, 'Remover do histórico');
+      remover.onclick = () => {
+        if (!confirm('Remover do histórico? Guarde o ID antes, se ainda precisar dele.')) return;
+        salvarHistorico(lerHistorico().filter((x) => x.id !== c.id));
+        desenharHistorico();
+      };
+      return criar('li', {},
+        criar('strong', {}, c.nome),
+        criar('div', { className: 'suave' }, `Abre em ${formatarData(c.data)}`),
+        criar('div', { className: 'suave' }, `ID: ${c.id}`),
+        criar('div', { className: 'acoes' }, usar, remover));
+    }));
+  }
+
+  /* Rede */
+  // O tempo limite vale só até o servidor começar a responder
+  async function requisitar(caminho, opcoes = {}, limiteMs = 0) {
+    const controle = new AbortController();
+    const timer = limiteMs && setTimeout(() => controle.abort(), limiteMs);
+    try {
+      return await fetch(API_BASE_URL + caminho, { ...opcoes, signal: controle.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const ERRO_REDE = `Não foi possível se comunicar com o servidor em ${API_BASE_URL}. ` +
+    'Verifique se ele está ligado e se a sua conexão está funcionando.';
+
+  async function comCarregamento(botao, texto, tarefa, alvo) {
+    const original = botao.textContent;
+    botao.disabled = true;
+    botao.textContent = texto;
+    alvo.hidden = true;
+    try { await tarefa(); }
+    catch (e) { console.error(e); avisar(alvo, 'erro', ERRO_REDE); }
+    finally { botao.disabled = false; botao.textContent = original; }
+  }
+
+  /* Criar cápsula */
+  async function copiar(texto, botao) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      botao.textContent = 'ID copiado';
+    } catch {
+      botao.textContent = 'Selecione o ID e copie manualmente';
+    }
+  }
+
+  $('form-criar').onsubmit = (evento) => {
+    evento.preventDefault();
+    const alvo = $('resultado-criar');
+    const arquivo = $('arquivo').files[0];
+    const data = $('data').value;
+
+    if (!arquivo || data < amanha()) {
+      avisar(alvo, 'erro', 'Escolha um arquivo e uma data a partir de amanhã.');
+      return;
+    }
+
+    comCarregamento($('btn-criar'), 'Enviando…', async () => {
+      const corpo = new FormData();
+      corpo.append('dataAbertura', data);
+      corpo.append('arquivo', arquivo);
+
+      const resposta = await requisitar('/upload', { method: 'POST', body: corpo });
+      const json = await resposta.json().catch(() => ({}));
+      if (!resposta.ok || !json.id) {
+        avisar(alvo, 'erro', json.erro || `O servidor não conseguiu criar a cápsula (código ${resposta.status}).`);
+        return;
+      }
+
+      const salvo = salvarHistorico([{ id: json.id, nome: arquivo.name, data }, ...lerHistorico()]);
+      desenharHistorico();
+
+      const botao = criar('button', { type: 'button' }, 'Copiar ID');
+      botao.onclick = () => copiar(json.id, botao);
+      avisar(alvo, 'ok',
+        criar('strong', {}, json.mensagem || 'Cápsula criada com sucesso!'),
+        criar('code', {}, json.id),
+        botao,
+        criar('p', {}, salvo
+          ? 'O ID também foi salvo no histórico deste navegador.'
+          : 'Não foi possível salvar no navegador. Copie o ID agora.'));
+
+      $('form-criar').reset();
+      $('arquivo').onchange();
+    }, alvo);
+  };
+
+  /* Consultar / abrir cápsula */
+  function nomeDoArquivo(resposta, id) {
+    const cabecalho = resposta.headers.get('Content-Disposition') || '';
+    const utf8 = cabecalho.match(/filename\*=UTF-8''([^;]+)/i);
+    if (utf8) {
+      try { return decodeURIComponent(utf8[1]); } catch { /* usa as alternativas */ }
+    }
+    return cabecalho.match(/filename="([^"]+)"/i)?.[1]
+      || lerHistorico().find((c) => c.id === id)?.nome
+      || id;
+  }
+
+  function mostrarArquivo(alvo, blob, nome) {
+    if (urlArquivo) URL.revokeObjectURL(urlArquivo);
+    urlArquivo = URL.createObjectURL(blob);
+
+    // Só pré-visualiza tipos que não executam código na página
+    let previa = '';
+    if (blob.type.startsWith('image/')) previa = criar('img', { src: urlArquivo, alt: nome });
+    else if (blob.type.startsWith('video/')) previa = criar('video', { src: urlArquivo, controls: true });
+    else if (blob.type === 'application/pdf') previa = criar('iframe', { src: urlArquivo, title: nome });
+
+    avisar(alvo, 'ok',
+      criar('p', {}, criar('strong', {}, 'Cápsula liberada!'), ` ${nome} (${formatarTamanho(blob.size)})`),
+      previa,
+      criar('a', { className: 'botao', href: urlArquivo, download: nome }, 'Baixar arquivo'));
+  }
+
+  $('form-abrir').onsubmit = (evento) => {
+    evento.preventDefault();
+    const alvo = $('resultado-abrir');
+    const id = $('id-capsula').value.trim();
+    if (!id) { avisar(alvo, 'erro', 'Digite o ID da cápsula.'); return; }
+
+    comCarregamento($('btn-abrir'), 'Consultando…', async () => {
+      const resposta = await requisitar(`/abrir/${encodeURIComponent(id)}`, { cache: 'no-store' }, 15000);
+
+      if (resposta.ok) {
+        mostrarArquivo(alvo, await resposta.blob(), nomeDoArquivo(resposta, id));
+        return;
+      }
+
+      const json = await resposta.json().catch(() => ({}));
+      if (resposta.status === 403) {
+        avisar(alvo, 'trancada',
+          criar('strong', {}, '🔒 ' + (json.erro || 'Esta cápsula ainda está trancada.')),
+          criar('p', {}, json.disponivelEm
+            ? `Disponível em ${json.disponivelEm}.`
+            : 'O servidor não informou a data de desbloqueio.'));
+      } else if (resposta.status === 404) {
+        avisar(alvo, 'erro', (json.erro || 'Cápsula não encontrada.') + ' Confira se o ID está completo.');
+      } else {
+        avisar(alvo, 'erro', json.erro || `Erro no servidor (código ${resposta.status}).`);
+      }
+    }, alvo);
+  };
+
+  desenharHistorico();
+</script>
+</body>
+</html>
