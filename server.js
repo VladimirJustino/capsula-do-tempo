@@ -3,7 +3,12 @@ const multer = require('multer');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const nodemailer = require('nodemailer');
 
+const correio = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
+});
 const app = express();
 const PASTA = path.join(__dirname, 'capsulas');
 const BANCO = path.join(__dirname, 'capsulas.json');
@@ -21,10 +26,10 @@ const upload = multer({
         filename: (req, file, cb) =>
             cb(null, Date.now() + '-' + Math.round(Math.random() * 1e9) + path.extname(file.originalname))
     }),
-    limits: { fileSize: 100 * 1024 * 1024 } // 100 MB
+    limits: { fileSize: 500 * 1024 * 1024 } // 500 MB
 });
 
-app.post('/upload', upload.single('arquivo'), (req, res) => {
+app.post('/upload', upload.single('arquivo'), async (req, res) => {
     if (!req.file) return res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
 
     const data = req.body.dataAbertura || '';
@@ -40,7 +45,23 @@ app.post('/upload', upload.single('arquivo'), (req, res) => {
         dataAbertura: data
     };
     fs.writeFileSync(BANCO, JSON.stringify(capsulas, null, 2));
-    res.json({ mensagem: 'Cápsula criada com sucesso!', id });
+    let mensagem = 'Cápsula criada com sucesso!';
+    const email = (req.body.email || '').trim();
+    if (/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) {
+        try {
+            await correio.sendMail({
+                from: process.env.EMAIL_USER,
+                to: email,
+                subject: 'Sua cápsula do tempo foi guardada',
+                text: `Arquivo armazenado!\n\nID: ${id}\nAbre em: ${data.split('-').reverse().join('/')}`
+            });
+            mensagem += ' E-mail enviado.';
+        } catch (erro) {
+            console.error(erro);
+            mensagem += ' Mas não foi possível enviar o e-mail.';
+        }
+    }
+    res.json({ mensagem, id });
 });
 
 app.get('/abrir/:id', (req, res) => {
@@ -60,7 +81,7 @@ app.get('/abrir/:id', (req, res) => {
 app.use((erro, req, res, next) => {
     console.error(erro);
     res.status(erro.code === 'LIMIT_FILE_SIZE' ? 413 : 500).json({
-        erro: erro.code === 'LIMIT_FILE_SIZE' ? 'O arquivo passa de 100 MB.' : 'Erro interno no servidor.'
+        erro: erro.code === 'LIMIT_FILE_SIZE' ? 'O arquivo passa de 500 MB.' : 'Erro interno no servidor.'
     });
 });
 

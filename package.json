@@ -1,6 +1,13 @@
 {
   "name": "capsula-do-tempo",
   "private": true,
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "cors": "^2.8.5", "express": "^4.21.0", "multer": "^2.0.2" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.0",
+    "multer": "^2.0.2",
+    "nodemailer": "^10.6.5"
+  }
 }
